@@ -5,31 +5,38 @@ defmodule GothamTimeManager.Accounts do
 
   import Ecto.Query, warn: false
   alias GothamTimeManager.Repo
-
   alias GothamTimeManager.Accounts.User
 
- def authenticate_user(email, username, password) do
+  @doc """
+  Authenticates a user with email/username and password
+  """
+  def authenticate_user(identifier, password) when is_binary(identifier) do
     user =
-          if email && email != "" do
-            Repo.get_by(User, email: email)
-          else
-            if username && username != "" do
-              Repo.get_by(User, username: username)
-            else
-              nil
-            end
-          end
+      if String.contains?(identifier, "@") do
+        Repo.get_by(User, email: identifier)
+      else
+        Repo.get_by(User, username: identifier)
+      end
 
     cond do
       user && check_password(user, password) ->
         {:ok, user}
+      user ->
+        {:error, :invalid_credentials}
       true ->
-        {:error, :unauthorized}
+        {:error, :user_not_found}
     end
   end
 
-  defp check_password(user, password) do
+  @doc """
+  Legacy authentication function - delegates to new one
+  """
+  def authenticate_user(email, username, password) do
+    identifier = if email && email != "", do: email, else: username
+    authenticate_user(identifier, password)
+  end
 
+  defp check_password(user, password) do
     user.hashed_password && Bcrypt.verify_pass(password, user.hashed_password)
   end
 
@@ -96,7 +103,25 @@ defmodule GothamTimeManager.Accounts do
   """
   def update_user(%User{} = user, attrs) do
     user
-    |> User.changeset(attrs)
+    |> User.update_changeset(attrs)
+    |> Repo.update()
+  end
+
+  @doc """
+  Updates a user's password.
+
+  ## Examples
+
+      iex> update_user_password(user, %{password: "new_password"})
+      {:ok, %User{}}
+
+      iex> update_user_password(user, %{password: "short"})
+      {:error, %Ecto.Changeset{}}
+
+  """
+  def update_user_password(%User{} = user, attrs) do
+    user
+    |> User.password_changeset(attrs)
     |> Repo.update()
   end
 

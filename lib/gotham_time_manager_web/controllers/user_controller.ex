@@ -68,11 +68,16 @@ defmodule GothamTimeManagerWeb.UserController do
   #         email: email,
   #         role: role
   #       })
-
-  #     {:error, :unauthorized} ->
+  #
+  #     {:error, :invalid_credentials} ->
   #       conn
   #       |> put_status(:unauthorized)
   #       |> json(%{error: "Invalid email or password"})
+  #
+  #     {:error, :user_not_found} ->
+  #       conn
+  #       |> put_status(:not_found)
+  #       |> json(%{error: "User not found"})
   #   end
   # end
 
@@ -108,10 +113,35 @@ defp do_login(conn, email, username, password) do
         role: role
       })
 
-    {:error, :unauthorized} ->
+    {:error, :invalid_credentials} ->
       conn
       |> put_status(:unauthorized)
       |> json(%{error: "Invalid credentials"})
+
+    {:error, :user_not_found} ->
+      conn
+      |> put_status(:not_found)
+      |> json(%{error: "User not found"})
   end
 end
+
+@doc """
+  Update user role (admin only)
+  """
+  def update_role(conn, %{"id" => id, "role" => role}) do
+    current_user = conn.assigns.current_user
+
+    # Only admins can change roles
+    if current_user.role != "admin" do
+      conn
+      |> put_status(:forbidden)
+      |> json(%{error: "Only admins can change user roles"})
+    else
+      user = Accounts.get_user!(id)
+
+      with {:ok, %User{} = updated_user} <- Accounts.update_user(user, %{role: role}) do
+        render(conn, :show, user: updated_user)
+      end
+    end
+  end
 end

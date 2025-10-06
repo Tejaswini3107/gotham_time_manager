@@ -3,6 +3,9 @@ defmodule GothamTimeManager.Accounts.User do
   import Ecto.Changeset
 
   alias GothamTimeManager.Tasks.Task
+  alias GothamTimeManager.Teams.Team
+
+  @roles ~w(employee manager admin)
 
   schema "users" do
     field :first_name, :string
@@ -16,13 +19,39 @@ defmodule GothamTimeManager.Accounts.User do
     many_to_many :tasks, Task,
                  join_through: "tasks_users"
 
+    many_to_many :teams, Team,
+                 join_through: "users_teams",
+                 on_replace: :delete
+
     timestamps(type: :utc_datetime)
   end
 
   def changeset(user, attrs) do
     user
-    |> cast(attrs, [:first_name, :last_name, :email, :role, :password, :username])
-    |> validate_required([:first_name, :email, :role, :password])
+    |> cast(attrs, [:first_name, :last_name, :email, :username, :role, :password])
+    |> validate_required([:first_name, :last_name, :email, :username])
+    |> validate_format(:email, ~r/^[^\s]+@[^\s]+\.[^\s]+$/)
+    |> validate_inclusion(:role, @roles)
+    |> unique_constraint(:email)
+    |> unique_constraint(:username)
+    |> put_hashed_password()
+  end
+
+  def update_changeset(user, attrs) do
+    user
+    |> cast(attrs, [:first_name, :last_name, :email, :username, :role])
+    |> validate_required([:first_name, :last_name, :email, :username])
+    |> validate_format(:email, ~r/^[^\s]+@[^\s]+\.[^\s]+$/)
+    |> validate_inclusion(:role, @roles)
+    |> unique_constraint(:email)
+    |> unique_constraint(:username)
+  end
+
+  def password_changeset(user, attrs) do
+    user
+    |> cast(attrs, [:password])
+    |> validate_required([:password])
+    |> validate_length(:password, min: 6)
     |> put_hashed_password()
   end
 
@@ -33,4 +62,6 @@ defmodule GothamTimeManager.Accounts.User do
         put_change(changeset, :hashed_password, Bcrypt.hash_pwd_salt(password))
     end
   end
+
+  def valid_roles, do: @roles
 end
